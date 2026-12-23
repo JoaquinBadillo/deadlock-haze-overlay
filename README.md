@@ -1,6 +1,9 @@
-# Haze OBS Overlay (Astro SSR + Docker)
+# Haze OBS Overlay (API Server + Local 3D Client)
 
-A lightweight, transparent 3D OBS Browser Source overlay for Deadlock's **Haze** (`public/haze/haze.gltf`), powered by **Astro SSR**, **Three.js**, and an HTTP animation queue API.
+A lightweight, transparent 3D OBS Browser Source overlay for Deadlock's **Haze** (`client/public/haze/haze.glb`), split into:
+
+- **API Server** (`src/server.ts`, Dockerized): Lightweight Node.js HTTP + SSE animation queue API.
+- **Local Client** (`client/`, Vite + Three.js): Runs locally on your streaming PC so the 26 MB `.glb` model loads instantaneously from local disk while subscribing to the remote API server's SSE stream.
 
 ## Supported Queued Animations
 
@@ -47,8 +50,26 @@ docker build -t haze-obs-overlay .
 docker run -d -p 4321:4321 --name haze-obs-overlay haze-obs-overlay
 ```
 
+## Running the Local Client (Streaming PC)
+
+```bash
+cd client
+npm install
+npm run dev
+```
+
+Or build and preview the static bundle:
+
+```bash
+cd client
+npm install
+npm run build
+npm run preview
+```
+
 ## OBS Studio Setup
-1. Add a **Browser** source in OBS.
-2. Set **URL** to `http://<your-host>:4321/?ui=0` (omit `?ui=0` if you want the hover gear icon to adjust framing/FPS/rim light).
-3. Set **Width** to `720` and **Height** to `720`.
-4. Right-click -> **Interact** (when `ui=0` is omitted) and press `H` to open the settings panel.
+1. Run the local client on your streaming PC (`http://localhost:4321`).
+2. Add a **Browser** source in OBS.
+3. Set **URL** to `http://localhost:4321/?api=https://redpanda.local/deadlock&ui=0` (omit `?ui=0` if you want the hover gear icon to adjust API URL/framing/FPS/rim light).
+4. Set **Width** to `720` and **Height** to `720`.
+5. Right-click -> **Interact** (when `ui=0` is omitted) and press `H` to open the settings panel.

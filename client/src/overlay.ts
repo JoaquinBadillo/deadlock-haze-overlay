@@ -4,14 +4,17 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
   ANIMATION_SEQUENCES,
   IDLE_RETURN_CLIPS,
+  SUPPORTED_ANIMATIONS,
   isValidAnimation,
   type AnimationName,
   type AnimationStep,
-} from '../lib/animations';
+} from './animations';
 
 const STORAGE_KEY = 'haze_obs_overlay_v2';
+const DEFAULT_API_URL = (import.meta.env.VITE_API_URL || 'https://redpanda.local/deadlock').replace(/\/+$/, '');
 
 interface OverlaySettings {
+  apiUrl: string;
   preset: 'bust' | 'waist' | 'full';
   showGuns: boolean;
   fps: number;
@@ -21,6 +24,7 @@ interface OverlaySettings {
 }
 
 const DEFAULT_SETTINGS: OverlaySettings = {
+  apiUrl: DEFAULT_API_URL,
   preset: 'bust',
   showGuns: false,
   fps: 30,
@@ -42,6 +46,8 @@ function loadSettings(): OverlaySettings {
 
   const preset = params.get('preset');
   if (preset === 'bust' || preset === 'waist' || preset === 'full') settings.preset = preset;
+  const api = params.get('api');
+  if (api) settings.apiUrl = api.trim().replace(/\/+$/, '');
   if (params.has('guns')) settings.showGuns = params.get('guns') === '1';
   if (params.has('fps')) settings.fps = Number(params.get('fps')) || 30;
   if (params.has('rim')) settings.rimColor = '#' + (params.get('rim') || '').replace('#', '');
@@ -72,7 +78,17 @@ const controlPanel = document.getElementById('control-panel') as HTMLElement;
 const resetCamBtn = document.getElementById('reset-cam-btn') as HTMLButtonElement;
 const presetChips = document.querySelectorAll<HTMLButtonElement>('.chip[data-preset]');
 const toggleGunsCheckbox = document.getElementById('toggle-guns') as HTMLInputElement;
+const animGridEl = document.getElementById('anim-grid') as HTMLDivElement;
+for (const anim of SUPPORTED_ANIMATIONS) {
+  const btn = document.createElement('button');
+  btn.className = 'anim-btn';
+  btn.dataset.anim = anim;
+  btn.textContent = anim;
+  animGridEl.appendChild(btn);
+}
 const animTestButtons = document.querySelectorAll<HTMLButtonElement>('.anim-btn[data-anim]');
+const apiUrlInput = document.getElementById('api-url-input') as HTMLInputElement;
+const saveApiBtn = document.getElementById('save-api-btn') as HTMLButtonElement;
 const queueStatusEl = document.getElementById('queue-status') as HTMLSpanElement;
 const sseStatusEl = document.getElementById('sse-status') as HTMLSpanElement;
 const fpsLimitSelect = document.getElementById('fps-limit') as HTMLSelectElement;
@@ -328,12 +344,10 @@ function enqueueAnimation(name: AnimationName) {
   }
 }
 
-const BASE_URL = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
-
-// Load Haze GLTF
+// Load Haze GLB from local client
 const loader = new GLTFLoader();
 loader.load(
-  `${BASE_URL}/haze/haze.glb`,
+  '/haze/haze.glb',
   (gltf) => {
     modelRoot = gltf.scene;
     scene.add(modelRoot);
@@ -397,14 +411,23 @@ loader.load(
     }
   },
   (err) => {
-    console.error(`Failed to load ${BASE_URL}/haze/haze.glb:`, err);
-    loadingText.textContent = `Failed to load ${BASE_URL}/haze/haze.glb`;
+    console.error('Failed to load /haze/haze.glb:', err);
+    loadingText.textContent = 'Failed to load /haze/haze.glb';
   }
 );
 
-// SSE subscription to server animation queue
+// SSE subscription to remote server animation queue
+let activeEventSource: EventSource | null = null;
+
 function connectSSE() {
-  const es = new EventSource(`${BASE_URL}/api/events`);
+  if (activeEventSource) {
+    activeEventSource.close();
+  }
+  sseStatusEl.textContent = 'Connecting...';
+  sseStatusEl.classList.remove('online');
+
+  const es = new EventSource(`${settings.apiUrl}/api/events`);
+  activeEventSource = es;
 
   es.addEventListener('connected', () => {
     sseStatusEl.textContent = 'Connected';
@@ -451,7 +474,7 @@ animTestButtons.forEach((btn) => {
     const anim = btn.dataset.anim;
     if (!anim || !isValidAnimation(anim)) return;
     try {
-      await fetch(`${BASE_URL}/api/animate`, {
+      await fetch(`${settings.apiUrl}/api/animate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ animation: anim }),
@@ -469,6 +492,16 @@ presetChips.forEach((chip) => {
       applyCameraPreset(p, true);
     }
   });
+});
+
+apiUrlInput.value = settings.apiUrl;
+saveApiBtn.addEventListener('click', () => {
+  const nextUrl = apiUrlInput.value.trim().replace(/\/+$/, '');
+  if (!nextUrl) return;
+  settings.apiUrl = nextUrl;
+  saveSettings(settings);
+  connectSSE();
+  setStatus('API URL saved!');
 });
 
 resetCamBtn.addEventListener('click', () => applyCameraPreset(settings.preset, true));
@@ -502,6 +535,7 @@ rimIntensityInput.addEventListener('input', (e) => {
 
 copyUrlBtn.addEventListener('click', async () => {
   const url = new URL(window.location.href);
+  url.searchParams.set('api', settings.apiUrl);
   url.searchParams.set('preset', settings.preset);
   url.searchParams.set('guns', settings.showGuns ? '1' : '0');
   url.searchParams.set('fps', String(settings.fps));

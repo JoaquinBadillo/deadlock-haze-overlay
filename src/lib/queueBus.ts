@@ -1,4 +1,4 @@
-import type { AnimationName } from './animations';
+import type { AnimationName } from './animations.js';
 
 export interface QueuedAnimationEvent {
   id: number;

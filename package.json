@@ -1,20 +1,13 @@
 {
-  "name": "haze-vtuber-overlay",
+  "name": "haze-vtuber-overlay-api",
   "type": "module",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "scripts": {
-    "dev": "astro dev --host",
-    "build": "astro build",
-    "preview": "astro preview --host",
-    "start": "node ./dist/server/entry.mjs"
-  },
-  "dependencies": {
-    "@astrojs/node": "^9.0.0",
-    "astro": "^5.0.0",
-    "three": "^0.170.0"
+    "build": "tsc",
+    "start": "node ./dist/server.js"
   },
   "devDependencies": {
-    "@types/three": "^0.170.0",
+    "@types/node": "^22.0.0",
     "typescript": "^5.7.0"
   }
 }
