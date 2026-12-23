@@ -333,7 +333,7 @@ const BASE_URL = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
 // Load Haze GLTF
 const loader = new GLTFLoader();
 loader.load(
-  `${BASE_URL}/haze/haze.gltf`,
+  `${BASE_URL}/haze/haze.glb`,
   (gltf) => {
     modelRoot = gltf.scene;
     scene.add(modelRoot);
@@ -397,8 +397,8 @@ loader.load(
     }
   },
   (err) => {
-    console.error(`Failed to load ${BASE_URL}/haze/haze.gltf:`, err);
-    loadingText.textContent = `Failed to load ${BASE_URL}/haze/haze.gltf`;
+    console.error(`Failed to load ${BASE_URL}/haze/haze.glb:`, err);
+    loadingText.textContent = `Failed to load ${BASE_URL}/haze/haze.glb`;
   }
 );
 
