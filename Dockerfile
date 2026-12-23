@@ -1,6 +1,9 @@
 FROM node:22-alpine AS builder
 WORKDIR /app
 
+ARG BASE_PATH=/
+ENV BASE_PATH=${BASE_PATH}
+
 COPY package.json package-lock.json* ./
 RUN npm install
 

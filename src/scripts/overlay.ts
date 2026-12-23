@@ -328,10 +328,12 @@ function enqueueAnimation(name: AnimationName) {
   }
 }
 
+const BASE_URL = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+
 // Load Haze GLTF
 const loader = new GLTFLoader();
 loader.load(
-  '/haze/haze.gltf',
+  `${BASE_URL}/haze/haze.gltf`,
   (gltf) => {
     modelRoot = gltf.scene;
     scene.add(modelRoot);
@@ -395,14 +397,14 @@ loader.load(
     }
   },
   (err) => {
-    console.error('Failed to load /haze/haze.gltf:', err);
-    loadingText.textContent = 'Failed to load /haze/haze.gltf';
+    console.error(`Failed to load ${BASE_URL}/haze/haze.gltf:`, err);
+    loadingText.textContent = `Failed to load ${BASE_URL}/haze/haze.gltf`;
   }
 );
 
 // SSE subscription to server animation queue
 function connectSSE() {
-  const es = new EventSource('/api/events');
+  const es = new EventSource(`${BASE_URL}/api/events`);
 
   es.addEventListener('connected', () => {
     sseStatusEl.textContent = 'Connected';
@@ -449,7 +451,7 @@ animTestButtons.forEach((btn) => {
     const anim = btn.dataset.anim;
     if (!anim || !isValidAnimation(anim)) return;
     try {
-      await fetch('/api/animate', {
+      await fetch(`${BASE_URL}/api/animate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ animation: anim }),
