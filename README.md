@@ -52,19 +52,19 @@ docker run -d -p 4321:4321 --name haze-obs-overlay haze-obs-overlay
 
 ## Running the Local Client (Streaming PC)
 
+With Docker (recommended):
+
+```bash
+cd client
+docker compose up -d --build
+```
+
+Or with Node.js:
+
 ```bash
 cd client
 npm install
 npm run dev
-```
-
-Or build and preview the static bundle:
-
-```bash
-cd client
-npm install
-npm run build
-npm run preview
 ```
 
 ## OBS Studio Setup
