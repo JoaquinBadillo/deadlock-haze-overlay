@@ -1,0 +1,6 @@
+services:
+  haze-overlay:
+    build: .
+    ports:
+      - "4321:4321"
+    restart: unless-stopped
