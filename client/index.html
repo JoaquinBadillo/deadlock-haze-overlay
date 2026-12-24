@@ -324,7 +324,22 @@
             <input type="text" id="api-url-input" placeholder="https://redpanda.local/deadlock" />
             <button id="save-api-btn" class="mini-btn">Save</button>
           </div>
-          <span id="queue-status" class="hint">Idle (respawn_countdown_idle)</span>
+          <span id="queue-status" class="hint">Sleeping (self_sleep)</span>
+        </section>
+
+        <section class="group">
+          <div class="row">
+            <span class="label">Microphone</span>
+            <span id="mic-status" class="pill">Off</span>
+          </div>
+          <label class="toggle-row">
+            <input type="checkbox" id="toggle-mic" checked />
+            <span>Wake on Voice (Idle while speaking)</span>
+          </label>
+          <div class="slider-row">
+            <span>Threshold</span>
+            <input type="range" id="mic-threshold" min="0.005" max="0.2" step="0.005" value="0.03" />
+          </div>
         </section>
 
         <section class="group">

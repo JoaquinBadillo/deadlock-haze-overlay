@@ -20,6 +20,8 @@ interface OverlaySettings {
   fps: number;
   rimColor: string;
   rimIntensity: number;
+  micEnabled: boolean;
+  micThreshold: number;
   customCamera: { pos: number[]; target: number[] } | null;
 }
 
@@ -30,6 +32,8 @@ const DEFAULT_SETTINGS: OverlaySettings = {
   fps: 30,
   rimColor: '#9b5de5',
   rimIntensity: 2.8,
+  micEnabled: true,
+  micThreshold: 0.03,
   customCamera: null,
 };
 
@@ -91,6 +95,9 @@ const apiUrlInput = document.getElementById('api-url-input') as HTMLInputElement
 const saveApiBtn = document.getElementById('save-api-btn') as HTMLButtonElement;
 const queueStatusEl = document.getElementById('queue-status') as HTMLSpanElement;
 const sseStatusEl = document.getElementById('sse-status') as HTMLSpanElement;
+const micStatusEl = document.getElementById('mic-status') as HTMLSpanElement;
+const toggleMicCheckbox = document.getElementById('toggle-mic') as HTMLInputElement;
+const micThresholdInput = document.getElementById('mic-threshold') as HTMLInputElement;
 const fpsLimitSelect = document.getElementById('fps-limit') as HTMLSelectElement;
 const rimColorInput = document.getElementById('rim-color') as HTMLInputElement;
 const rimIntensityInput = document.getElementById('rim-intensity') as HTMLInputElement;
@@ -158,6 +165,8 @@ const bones: { head: THREE.Object3D | null; neck: THREE.Object3D | null } = { he
 const animationQueue: AnimationName[] = [];
 let activeAnimation: AnimationName | null = null;
 let isProcessingQueue = false;
+let isSpeaking = false;
+let currentRestingMode: 'idle' | 'sleep' | null = null;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -172,7 +181,11 @@ function setStatus(msg: string) {
 
 function updateQueueUI() {
   if (!activeAnimation && animationQueue.length === 0) {
-    queueStatusEl.textContent = 'Idle (respawn_countdown_idle)';
+    if (isSpeaking) {
+      queueStatusEl.textContent = 'Idle (respawn_countdown_idle)';
+    } else {
+      queueStatusEl.textContent = 'Sleeping (self_sleep)';
+    }
   } else {
     const queuedText = animationQueue.length > 0 ? ` · Queued: ${animationQueue.join(', ')}` : '';
     queueStatusEl.textContent = `Playing: ${activeAnimation ?? 'transition'}${queuedText}`;
@@ -222,20 +235,28 @@ function findClip(name: string): THREE.AnimationClip | undefined {
   return clipMap.get(name);
 }
 
-function playLoopingIdle() {
+function playRestingAnimation(force = false) {
   if (!mixer) return;
-  const clip = findClip(IDLE_RETURN_CLIPS.idle);
+  const targetMode: 'idle' | 'sleep' = isSpeaking ? 'idle' : 'sleep';
+  if (!force && currentRestingMode === targetMode && currentAction) {
+    return;
+  }
+
+  const clipName = targetMode === 'idle' ? IDLE_RETURN_CLIPS.idle : IDLE_RETURN_CLIPS.sleep;
+  const clip = findClip(clipName);
   if (!clip) return;
 
   const action = mixer.clipAction(clip);
   action.setLoop(THREE.LoopRepeat, Infinity);
   action.clampWhenFinished = false;
 
+  const fade = targetMode === 'sleep' ? 0.35 : 0.25;
   if (currentAction && currentAction !== action) {
-    currentAction.fadeOut(0.25);
+    currentAction.fadeOut(fade);
   }
-  action.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).fadeIn(0.25).play();
+  action.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).fadeIn(fade).play();
   currentAction = action;
+  currentRestingMode = targetMode;
 }
 
 function playClipOnceAndWait(clipName: string, fadeIn = 0.12): Promise<void> {
@@ -317,6 +338,7 @@ async function processQueue() {
     while (animationQueue.length > 0) {
       const nextName = animationQueue.shift()!;
       activeAnimation = nextName;
+      currentRestingMode = null;
       updateQueueUI();
 
       const steps = ANIMATION_SEQUENCES[nextName];
@@ -329,7 +351,7 @@ async function processQueue() {
     }
 
     activeAnimation = null;
-    playLoopingIdle();
+    playRestingAnimation(true);
     updateQueueUI();
   } finally {
     isProcessingQueue = false;
@@ -400,7 +422,7 @@ loader.load(
     if (animationQueue.length > 0) {
       void processQueue();
     } else {
-      playLoopingIdle();
+      playRestingAnimation(true);
       updateQueueUI();
     }
   },
@@ -585,6 +607,116 @@ function animate(now: number) {
 
   controls.update();
   renderer.render(scene, camera);
+}
+
+// Microphone voice-activity detection
+const MIC_HANGOVER_MS = 650;
+let micStream: MediaStream | null = null;
+let micAudioCtx: AudioContext | null = null;
+let micPollTimer: number | null = null;
+let lastSpeechAt = 0;
+
+function setSpeakingState(nextSpeaking: boolean) {
+  if (isSpeaking === nextSpeaking) return;
+  isSpeaking = nextSpeaking;
+  micStatusEl.textContent = nextSpeaking ? 'Speaking' : 'Listening';
+  micStatusEl.classList.toggle('online', nextSpeaking);
+
+  if (!isProcessingQueue && !activeAnimation) {
+    playRestingAnimation();
+    updateQueueUI();
+  }
+}
+
+function stopMicMonitor() {
+  if (micPollTimer !== null) {
+    window.clearInterval(micPollTimer);
+    micPollTimer = null;
+  }
+  if (micStream) {
+    for (const track of micStream.getTracks()) track.stop();
+    micStream = null;
+  }
+  if (micAudioCtx) {
+    void micAudioCtx.close();
+    micAudioCtx = null;
+  }
+  micStatusEl.textContent = 'Off';
+  micStatusEl.classList.remove('online');
+  setSpeakingState(false);
+}
+
+async function startMicMonitor() {
+  stopMicMonitor();
+  if (!settings.micEnabled) return;
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    micStatusEl.textContent = 'Unavailable';
+    return;
+  }
+
+  micStatusEl.textContent = 'Requesting...';
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
+  } catch (err) {
+    console.warn('Microphone access denied or unavailable:', err);
+    micStatusEl.textContent = 'Denied';
+    micStatusEl.classList.remove('online');
+    return;
+  }
+
+  micAudioCtx = new AudioContext();
+  const source = micAudioCtx.createMediaStreamSource(micStream);
+  const analyser = micAudioCtx.createAnalyser();
+  analyser.fftSize = 512;
+  source.connect(analyser);
+
+  const samples = new Float32Array(analyser.fftSize);
+  micStatusEl.textContent = 'Listening';
+
+  micPollTimer = window.setInterval(() => {
+    analyser.getFloatTimeDomainData(samples);
+    let sumSq = 0;
+    for (let i = 0; i < samples.length; i++) {
+      sumSq += samples[i] * samples[i];
+    }
+    const rms = Math.sqrt(sumSq / samples.length);
+    const now = performance.now();
+
+    if (rms >= settings.micThreshold) {
+      lastSpeechAt = now;
+      setSpeakingState(true);
+    } else if (isSpeaking && now - lastSpeechAt >= MIC_HANGOVER_MS) {
+      setSpeakingState(false);
+    }
+  }, 50);
+}
+
+toggleMicCheckbox.checked = settings.micEnabled;
+toggleMicCheckbox.addEventListener('change', (e) => {
+  settings.micEnabled = (e.target as HTMLInputElement).checked;
+  saveSettings(settings);
+  if (settings.micEnabled) {
+    void startMicMonitor();
+  } else {
+    stopMicMonitor();
+  }
+});
+
+micThresholdInput.value = String(settings.micThreshold);
+micThresholdInput.addEventListener('input', (e) => {
+  settings.micThreshold = Number((e.target as HTMLInputElement).value);
+  saveSettings(settings);
+});
+
+if (settings.micEnabled) {
+  void startMicMonitor();
 }
 
 requestAnimationFrame(animate);
