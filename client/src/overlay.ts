@@ -190,7 +190,7 @@ function setStatus(msg: string) {
 function updateQueueUI() {
   if (!activeAnimation && animationQueue.length === 0) {
     if (isSpeaking) {
-      queueStatusEl.textContent = 'Talking (respawn_countdown_idle)';
+      queueStatusEl.textContent = 'Talking (ui_main_menu)';
     } else {
       queueStatusEl.textContent = 'Resting (ui_main_menu)';
     }
@@ -245,12 +245,11 @@ function findClip(name: string): THREE.AnimationClip | undefined {
 
 function playRestingAnimation(force = false) {
   if (!mixer) return;
-  const targetMode: 'idle' | 'default' = isSpeaking ? 'idle' : 'default';
-  if (!force && currentRestingMode === targetMode && currentAction) {
+  if (!force && currentRestingMode === 'default' && currentAction) {
     return;
   }
 
-  const clipName = targetMode === 'idle' ? IDLE_RETURN_CLIPS.idle : IDLE_RETURN_CLIPS.default;
+  const clipName = IDLE_RETURN_CLIPS.default;
   const clip = findClip(clipName);
   if (!clip) {
     console.warn(`Missing resting clip: ${clipName}`);
@@ -261,13 +260,12 @@ function playRestingAnimation(force = false) {
   action.setLoop(THREE.LoopRepeat, Infinity);
   action.clampWhenFinished = false;
 
-  const fade = targetMode === 'default' ? 0.35 : 0.25;
   if (currentAction && currentAction !== action) {
-    currentAction.fadeOut(fade);
+    currentAction.fadeOut(0.3);
   }
-  action.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).fadeIn(fade).play();
+  action.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).fadeIn(0.3).play();
   currentAction = action;
-  currentRestingMode = targetMode;
+  currentRestingMode = 'default';
 }
 
 function playClipOnceAndWait(clipName: string, fadeIn = 0.12): Promise<void> {
@@ -670,7 +668,6 @@ function setSpeakingState(nextSpeaking: boolean) {
   micStatusEl.classList.toggle('online', nextSpeaking);
 
   if (!isProcessingQueue && !activeAnimation) {
-    playRestingAnimation();
     updateQueueUI();
   }
 }
