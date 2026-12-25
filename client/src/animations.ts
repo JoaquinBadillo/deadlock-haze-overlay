@@ -16,7 +16,7 @@ export interface AnimationStep {
 export const IDLE_RETURN_CLIPS = {
   bindpose: 'bindpose',
   idle: 'respawn_countdown_idle',
-  sleep: 'self_sleep',
+  default: 'models/heroes_staging/haze/clips/ui_main_menu',
 } as const;
 
 export const ANIMATION_SEQUENCES: Record<AnimationName, AnimationStep[]> = {

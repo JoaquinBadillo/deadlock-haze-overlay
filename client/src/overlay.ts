@@ -98,6 +98,7 @@ const sseStatusEl = document.getElementById('sse-status') as HTMLSpanElement;
 const micStatusEl = document.getElementById('mic-status') as HTMLSpanElement;
 const toggleMicCheckbox = document.getElementById('toggle-mic') as HTMLInputElement;
 const micThresholdInput = document.getElementById('mic-threshold') as HTMLInputElement;
+const yapBubbleEl = document.getElementById('yap-bubble') as HTMLDivElement;
 const fpsLimitSelect = document.getElementById('fps-limit') as HTMLSelectElement;
 const rimColorInput = document.getElementById('rim-color') as HTMLInputElement;
 const rimIntensityInput = document.getElementById('rim-intensity') as HTMLInputElement;
@@ -166,7 +167,14 @@ const animationQueue: AnimationName[] = [];
 let activeAnimation: AnimationName | null = null;
 let isProcessingQueue = false;
 let isSpeaking = false;
-let currentRestingMode: 'idle' | 'sleep' | null = null;
+let currentRestingMode: 'idle' | 'default' | null = null;
+let currentMicRms = 0;
+let smoothedRms = 0;
+let talkBlend = 0;
+
+const TALK_TURN_RAD = (80 * Math.PI) / 180;
+const YAP_PHRASES = ['yap', 'yap yap', 'yap yap yap'];
+const headWorldPos = new THREE.Vector3();
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -182,9 +190,9 @@ function setStatus(msg: string) {
 function updateQueueUI() {
   if (!activeAnimation && animationQueue.length === 0) {
     if (isSpeaking) {
-      queueStatusEl.textContent = 'Idle (respawn_countdown_idle)';
+      queueStatusEl.textContent = 'Talking (respawn_countdown_idle)';
     } else {
-      queueStatusEl.textContent = 'Sleeping (self_sleep)';
+      queueStatusEl.textContent = 'Resting (ui_main_menu)';
     }
   } else {
     const queuedText = animationQueue.length > 0 ? ` · Queued: ${animationQueue.join(', ')}` : '';
@@ -237,20 +245,23 @@ function findClip(name: string): THREE.AnimationClip | undefined {
 
 function playRestingAnimation(force = false) {
   if (!mixer) return;
-  const targetMode: 'idle' | 'sleep' = isSpeaking ? 'idle' : 'sleep';
+  const targetMode: 'idle' | 'default' = isSpeaking ? 'idle' : 'default';
   if (!force && currentRestingMode === targetMode && currentAction) {
     return;
   }
 
-  const clipName = targetMode === 'idle' ? IDLE_RETURN_CLIPS.idle : IDLE_RETURN_CLIPS.sleep;
+  const clipName = targetMode === 'idle' ? IDLE_RETURN_CLIPS.idle : IDLE_RETURN_CLIPS.default;
   const clip = findClip(clipName);
-  if (!clip) return;
+  if (!clip) {
+    console.warn(`Missing resting clip: ${clipName}`);
+    return;
+  }
 
   const action = mixer.clipAction(clip);
   action.setLoop(THREE.LoopRepeat, Infinity);
   action.clampWhenFinished = false;
 
-  const fade = targetMode === 'sleep' ? 0.35 : 0.25;
+  const fade = targetMode === 'default' ? 0.35 : 0.25;
   if (currentAction && currentAction !== action) {
     currentAction.fadeOut(fade);
   }
@@ -598,14 +609,50 @@ function animate(now: number) {
     mixer.update(dt);
   }
 
-  // Subtle breathing in idle only
-  if (modelRoot && !activeAnimation) {
-    const breath = Math.sin(elapsedTime * 1.9) * 0.012;
-    if (bones.head) bones.head.rotation.x += breath;
-    if (bones.neck) bones.neck.rotation.x += breath * 0.45;
+  const talkActive = Boolean(modelRoot && !activeAnimation && isSpeaking);
+  const blendStep = 1 - Math.exp(-10 * dt);
+  talkBlend = THREE.MathUtils.lerp(talkBlend, talkActive ? 1 : 0, blendStep);
+  smoothedRms = THREE.MathUtils.lerp(smoothedRms, currentMicRms, 1 - Math.exp(-14 * dt));
+
+  if (modelRoot) {
+    // Rotate +80° around the vertical up axis (right-hand rule) when talking.
+    const targetYaw = talkActive ? TALK_TURN_RAD : 0;
+    modelRoot.rotation.y = THREE.MathUtils.lerp(modelRoot.rotation.y, targetYaw, blendStep);
+
+    // Subtle breathing in resting states + upward tilt & voice-reactive nodding while talking.
+    if (!activeAnimation) {
+      const breath = Math.sin(elapsedTime * 1.9) * 0.012;
+      const voiceEnergy = Math.min(1, smoothedRms / Math.max(settings.micThreshold * 3, 0.08));
+      const nod = Math.sin(elapsedTime * 11) * (0.025 + voiceEnergy * 0.075);
+      const sway = Math.sin(elapsedTime * 4.3) * (0.015 + voiceEnergy * 0.03);
+
+      if (bones.head) {
+        bones.head.rotation.x += breath + talkBlend * (-0.06 + nod);
+        bones.head.rotation.z += talkBlend * sway;
+      }
+      if (bones.neck) {
+        bones.neck.rotation.x += breath * 0.45 + talkBlend * (-0.03 + nod * 0.4);
+      }
+    }
   }
 
   controls.update();
+
+  // Position and toggle the "yap yap yap" speech bubble next to Haze's head.
+  if (talkActive && bones.head) {
+    bones.head.getWorldPosition(headWorldPos);
+    headWorldPos.project(camera);
+    const x = Math.min(window.innerWidth - 110, Math.max(16, (headWorldPos.x * 0.5 + 0.5) * window.innerWidth + 18));
+    const y = Math.min(window.innerHeight - 24, Math.max(48, (-headWorldPos.y * 0.5 + 0.5) * window.innerHeight - 12));
+    yapBubbleEl.style.left = `${x.toFixed(1)}px`;
+    yapBubbleEl.style.top = `${y.toFixed(1)}px`;
+    const phraseIdx = Math.floor(elapsedTime * 2.2) % YAP_PHRASES.length;
+    yapBubbleEl.textContent = YAP_PHRASES[phraseIdx];
+    yapBubbleEl.classList.add('visible');
+  } else {
+    yapBubbleEl.classList.remove('visible');
+  }
+
   renderer.render(scene, camera);
 }
 
@@ -643,6 +690,7 @@ function stopMicMonitor() {
   }
   micStatusEl.textContent = 'Off';
   micStatusEl.classList.remove('online');
+  currentMicRms = 0;
   setSpeakingState(false);
 }
 
@@ -687,6 +735,7 @@ async function startMicMonitor() {
       sumSq += samples[i] * samples[i];
     }
     const rms = Math.sqrt(sumSq / samples.length);
+    currentMicRms = rms;
     const now = performance.now();
 
     if (rms >= settings.micThreshold) {

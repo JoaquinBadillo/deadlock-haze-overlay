@@ -296,10 +296,38 @@
         font-size: 11px;
         color: #2ec4b6;
       }
+
+      .yap-bubble {
+        position: fixed;
+        top: 0;
+        left: 0;
+        padding: 6px 12px;
+        border-radius: 14px 14px 14px 4px;
+        background: rgba(18, 16, 28, 0.9);
+        border: 1px solid rgba(155, 93, 229, 0.65);
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+        color: #f4f0ff;
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.3px;
+        pointer-events: none;
+        white-space: nowrap;
+        opacity: 0;
+        transform: translate(12px, -110%) scale(0.85);
+        transition: opacity 0.18s ease, transform 0.18s ease;
+        z-index: 15;
+      }
+
+      .yap-bubble.visible {
+        opacity: 1;
+        transform: translate(12px, -110%) scale(1);
+      }
     </style>
   </head>
   <body>
     <canvas id="overlay-canvas"></canvas>
+
+    <div id="yap-bubble" class="yap-bubble" aria-hidden="true">yap yap yap</div>
 
     <div id="loading-badge" class="loading-badge">
       <span class="spinner"></span>
@@ -324,7 +352,7 @@
             <input type="text" id="api-url-input" placeholder="https://redpanda.local/deadlock" />
             <button id="save-api-btn" class="mini-btn">Save</button>
           </div>
-          <span id="queue-status" class="hint">Sleeping (self_sleep)</span>
+          <span id="queue-status" class="hint">Resting (ui_main_menu)</span>
         </section>
 
         <section class="group">
