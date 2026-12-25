@@ -172,7 +172,6 @@ let currentMicRms = 0;
 let smoothedRms = 0;
 let talkBlend = 0;
 
-const TALK_TURN_RAD = (80 * Math.PI) / 180;
 const YAP_PHRASES = ['yap', 'yap yap', 'yap yap yap'];
 const headWorldPos = new THREE.Vector3();
 
@@ -190,7 +189,7 @@ function setStatus(msg: string) {
 function updateQueueUI() {
   if (!activeAnimation && animationQueue.length === 0) {
     if (isSpeaking) {
-      queueStatusEl.textContent = 'Talking (ui_main_menu)';
+      queueStatusEl.textContent = 'Talking (respawn_countdown_idle)';
     } else {
       queueStatusEl.textContent = 'Resting (ui_main_menu)';
     }
@@ -245,11 +244,12 @@ function findClip(name: string): THREE.AnimationClip | undefined {
 
 function playRestingAnimation(force = false) {
   if (!mixer) return;
-  if (!force && currentRestingMode === 'default' && currentAction) {
+  const targetMode: 'idle' | 'default' = isSpeaking ? 'idle' : 'default';
+  if (!force && currentRestingMode === targetMode && currentAction) {
     return;
   }
 
-  const clipName = IDLE_RETURN_CLIPS.default;
+  const clipName = targetMode === 'idle' ? IDLE_RETURN_CLIPS.idle : IDLE_RETURN_CLIPS.default;
   const clip = findClip(clipName);
   if (!clip) {
     console.warn(`Missing resting clip: ${clipName}`);
@@ -260,12 +260,13 @@ function playRestingAnimation(force = false) {
   action.setLoop(THREE.LoopRepeat, Infinity);
   action.clampWhenFinished = false;
 
+  const fade = targetMode === 'default' ? 0.35 : 0.25;
   if (currentAction && currentAction !== action) {
-    currentAction.fadeOut(0.3);
+    currentAction.fadeOut(fade);
   }
-  action.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).fadeIn(0.3).play();
+  action.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).fadeIn(fade).play();
   currentAction = action;
-  currentRestingMode = 'default';
+  currentRestingMode = targetMode;
 }
 
 function playClipOnceAndWait(clipName: string, fadeIn = 0.12): Promise<void> {
@@ -612,25 +613,19 @@ function animate(now: number) {
   talkBlend = THREE.MathUtils.lerp(talkBlend, talkActive ? 1 : 0, blendStep);
   smoothedRms = THREE.MathUtils.lerp(smoothedRms, currentMicRms, 1 - Math.exp(-14 * dt));
 
-  if (modelRoot) {
-    // Rotate +80° around the vertical up axis (right-hand rule) when talking.
-    const targetYaw = talkActive ? TALK_TURN_RAD : 0;
-    modelRoot.rotation.y = THREE.MathUtils.lerp(modelRoot.rotation.y, targetYaw, blendStep);
-
+  if (modelRoot && !activeAnimation) {
     // Subtle breathing in resting states + upward tilt & voice-reactive nodding while talking.
-    if (!activeAnimation) {
-      const breath = Math.sin(elapsedTime * 1.9) * 0.012;
-      const voiceEnergy = Math.min(1, smoothedRms / Math.max(settings.micThreshold * 3, 0.08));
-      const nod = Math.sin(elapsedTime * 11) * (0.025 + voiceEnergy * 0.075);
-      const sway = Math.sin(elapsedTime * 4.3) * (0.015 + voiceEnergy * 0.03);
+    const breath = Math.sin(elapsedTime * 1.9) * 0.012;
+    const voiceEnergy = Math.min(1, smoothedRms / Math.max(settings.micThreshold * 3, 0.08));
+    const nod = Math.sin(elapsedTime * 11) * (0.025 + voiceEnergy * 0.075);
+    const sway = Math.sin(elapsedTime * 4.3) * (0.015 + voiceEnergy * 0.03);
 
-      if (bones.head) {
-        bones.head.rotation.x += breath + talkBlend * (-0.06 + nod);
-        bones.head.rotation.z += talkBlend * sway;
-      }
-      if (bones.neck) {
-        bones.neck.rotation.x += breath * 0.45 + talkBlend * (-0.03 + nod * 0.4);
-      }
+    if (bones.head) {
+      bones.head.rotation.x += breath + talkBlend * (-0.06 + nod);
+      bones.head.rotation.z += talkBlend * sway;
+    }
+    if (bones.neck) {
+      bones.neck.rotation.x += breath * 0.45 + talkBlend * (-0.03 + nod * 0.4);
     }
   }
 
@@ -668,6 +663,7 @@ function setSpeakingState(nextSpeaking: boolean) {
   micStatusEl.classList.toggle('online', nextSpeaking);
 
   if (!isProcessingQueue && !activeAnimation) {
+    playRestingAnimation();
     updateQueueUI();
   }
 }
