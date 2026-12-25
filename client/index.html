@@ -297,37 +297,72 @@
         color: #2ec4b6;
       }
 
-      .yap-bubble {
+      .yap-cast {
         position: fixed;
         top: 0;
         left: 0;
-        padding: 6px 12px;
-        border-radius: 14px 14px 14px 4px;
-        background: rgba(18, 16, 28, 0.9);
-        border: 1px solid rgba(155, 93, 229, 0.65);
-        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
-        color: #f4f0ff;
-        font-size: 13px;
-        font-weight: 600;
-        letter-spacing: 0.3px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
         pointer-events: none;
-        white-space: nowrap;
         opacity: 0;
-        transform: translate(12px, -110%) scale(0.85);
-        transition: opacity 0.18s ease, transform 0.18s ease;
+        transform: translate(-50%, -135%) scale(0.92);
+        transition: opacity 0.16s ease, transform 0.16s ease;
         z-index: 15;
+        --yap-fill: 0;
       }
 
-      .yap-bubble.visible {
+      .yap-cast.visible {
         opacity: 1;
-        transform: translate(12px, -110%) scale(1);
+        transform: translate(-50%, -135%) scale(1);
+      }
+
+      .yap-label {
+        position: relative;
+        font-family: 'Bahnschrift', 'DIN Condensed', 'Arial Narrow', 'Segoe UI', sans-serif;
+        font-size: 18px;
+        font-weight: 800;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: rgba(255, 243, 214, 0.28);
+        text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+        line-height: 1;
+        user-select: none;
+      }
+
+      .yap-label::after {
+        content: attr(data-text);
+        position: absolute;
+        inset: 0;
+        color: #fff3d6;
+        text-shadow: 0 0 10px rgba(246, 211, 101, 0.55), 0 2px 8px rgba(0, 0, 0, 0.9);
+        clip-path: inset(0 calc((1 - var(--yap-fill)) * 100%) 0 0);
+      }
+
+      .yap-bar {
+        width: 118px;
+        height: 4px;
+        background: rgba(16, 14, 24, 0.82);
+        border: 1px solid rgba(255, 243, 214, 0.22);
+        overflow: hidden;
+      }
+
+      .yap-bar-fill {
+        width: calc(var(--yap-fill) * 100%);
+        height: 100%;
+        background: linear-gradient(90deg, #9b5de5 0%, #f6d365 65%, #fff3d6 100%);
+        box-shadow: 0 0 8px rgba(246, 211, 101, 0.6);
       }
     </style>
   </head>
   <body>
     <canvas id="overlay-canvas"></canvas>
 
-    <div id="yap-bubble" class="yap-bubble" aria-hidden="true">yap yap yap</div>
+    <div id="yap-cast" class="yap-cast" aria-hidden="true">
+      <span class="yap-label" data-text="YAPPING">YAPPING</span>
+      <div class="yap-bar"><div class="yap-bar-fill"></div></div>
+    </div>
 
     <div id="loading-badge" class="loading-badge">
       <span class="spinner"></span>

@@ -98,7 +98,7 @@ const sseStatusEl = document.getElementById('sse-status') as HTMLSpanElement;
 const micStatusEl = document.getElementById('mic-status') as HTMLSpanElement;
 const toggleMicCheckbox = document.getElementById('toggle-mic') as HTMLInputElement;
 const micThresholdInput = document.getElementById('mic-threshold') as HTMLInputElement;
-const yapBubbleEl = document.getElementById('yap-bubble') as HTMLDivElement;
+const yapCastEl = document.getElementById('yap-cast') as HTMLDivElement;
 const fpsLimitSelect = document.getElementById('fps-limit') as HTMLSelectElement;
 const rimColorInput = document.getElementById('rim-color') as HTMLInputElement;
 const rimIntensityInput = document.getElementById('rim-intensity') as HTMLInputElement;
@@ -171,8 +171,9 @@ let currentRestingMode: 'idle' | 'default' | null = null;
 let currentMicRms = 0;
 let smoothedRms = 0;
 let talkBlend = 0;
+let yapFill = 0;
 
-const YAP_PHRASES = ['yap', 'yap yap', 'yap yap yap'];
+const YAP_FILL_DURATION_SEC = 2.0;
 const headWorldPos = new THREE.Vector3();
 
 function sleep(ms: number): Promise<void> {
@@ -631,19 +632,21 @@ function animate(now: number) {
 
   controls.update();
 
-  // Position and toggle the "yap yap yap" speech bubble next to Haze's head.
+  // Position and fill the Deadlock-style YAPPING cast bar above Haze's head.
   if (talkActive && bones.head) {
+    yapFill = Math.min(1, yapFill + dt / YAP_FILL_DURATION_SEC);
     bones.head.getWorldPosition(headWorldPos);
     headWorldPos.project(camera);
-    const x = Math.min(window.innerWidth - 110, Math.max(16, (headWorldPos.x * 0.5 + 0.5) * window.innerWidth + 18));
-    const y = Math.min(window.innerHeight - 24, Math.max(48, (-headWorldPos.y * 0.5 + 0.5) * window.innerHeight - 12));
-    yapBubbleEl.style.left = `${x.toFixed(1)}px`;
-    yapBubbleEl.style.top = `${y.toFixed(1)}px`;
-    const phraseIdx = Math.floor(elapsedTime * 2.2) % YAP_PHRASES.length;
-    yapBubbleEl.textContent = YAP_PHRASES[phraseIdx];
-    yapBubbleEl.classList.add('visible');
+    const x = Math.min(window.innerWidth - 76, Math.max(76, (headWorldPos.x * 0.5 + 0.5) * window.innerWidth));
+    const y = Math.min(window.innerHeight - 24, Math.max(56, (-headWorldPos.y * 0.5 + 0.5) * window.innerHeight - 22));
+    yapCastEl.style.left = `${x.toFixed(1)}px`;
+    yapCastEl.style.top = `${y.toFixed(1)}px`;
+    yapCastEl.style.setProperty('--yap-fill', yapFill.toFixed(3));
+    yapCastEl.classList.add('visible');
   } else {
-    yapBubbleEl.classList.remove('visible');
+    yapFill = 0;
+    yapCastEl.style.setProperty('--yap-fill', '0');
+    yapCastEl.classList.remove('visible');
   }
 
   renderer.render(scene, camera);
