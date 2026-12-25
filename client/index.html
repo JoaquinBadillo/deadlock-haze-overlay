@@ -30,7 +30,22 @@
         user-select: none;
       }
 
+      #overlay-bg {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        width: min(86vw, 86vh);
+        height: min(86vw, 86vh);
+        transform: translate(-50%, -50%);
+        border-radius: 50%;
+        background: rgba(0, 0, 0, 0.8);
+        pointer-events: none;
+        z-index: 0;
+      }
+
       #overlay-canvas {
+        position: relative;
+        z-index: 1;
         display: block;
         width: 100vw;
         height: 100vh;
@@ -349,6 +364,7 @@
     </style>
   </head>
   <body>
+    <div id="overlay-bg" aria-hidden="true"></div>
     <canvas id="overlay-canvas"></canvas>
 
     <div id="yap-cast" class="yap-cast" aria-hidden="true">
