@@ -637,8 +637,8 @@ function animate(now: number) {
     yapFill = Math.min(1, yapFill + dt / YAP_FILL_DURATION_SEC);
     bones.head.getWorldPosition(headWorldPos);
     headWorldPos.project(camera);
-    const x = Math.min(window.innerWidth - 76, Math.max(76, (headWorldPos.x * 0.5 + 0.5) * window.innerWidth));
-    const y = Math.min(window.innerHeight - 24, Math.max(56, (-headWorldPos.y * 0.5 + 0.5) * window.innerHeight - 22));
+    const x = Math.min(window.innerWidth - 110, Math.max(48, (headWorldPos.x * 0.5 + 0.5) * window.innerWidth + 64));
+    const y = Math.min(window.innerHeight - 24, Math.max(48, (-headWorldPos.y * 0.5 + 0.5) * window.innerHeight - 54));
     yapCastEl.style.left = `${x.toFixed(1)}px`;
     yapCastEl.style.top = `${y.toFixed(1)}px`;
     yapCastEl.style.setProperty('--yap-fill', yapFill.toFixed(3));
